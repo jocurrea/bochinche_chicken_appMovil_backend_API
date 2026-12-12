@@ -8,6 +8,10 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Cache; // <--- Fachada para la memoria del chat
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
+use Carbon\Carbon;
 
 /* |--------------------------------------------------------------------------
 | API Routes - J/N DEV Food (Versión con Fluidez Local)
@@ -54,6 +58,43 @@ Route::post('/login', function (Request $request) {
         'message' => 'Login exitoso',
         'user' => $user,
         'token' => $user->createToken('auth_token')->plainTextToken
+    ]);
+});
+
+// RECUPERAR CONTRASEÑA (Lógica Real)
+Route::post('/forgot-password', function (Request $request) {
+    $request->validate(['email' => 'required|email']);
+
+    $user = User::where('email', $request->email)->first();
+
+    if (!$user) {
+        return response()->json(['message' => 'No encontramos un usuario con ese correo electrónico.'], 404);
+    }
+
+    // Generar Token Único
+    $token = Str::random(60);
+
+    // Guardar o Actualizar en la tabla de tokens
+    DB::table('password_reset_tokens')->updateOrInsert(
+        ['email' => $request->email],
+        [
+            'token' => $token,
+            'created_at' => Carbon::now()
+        ]
+    );
+
+    // Enviar "Email" a los Logs (Driver Log configurado en .env)
+    $mensaje = "Hola {$user->name}, has solicitado recuperar tu contraseña.\n\n";
+    $mensaje .= "Usa el siguiente token para restablecerla: {$token}\n\n";
+    $mensaje .= "Si no solicitaste este cambio, ignora este correo.";
+
+    Mail::raw($mensaje, function ($message) use ($user) {
+        $message->to($user->email)
+                ->subject('Recuperación de Contraseña - Bochinche');
+    });
+
+    return response()->json([
+        'message' => '¡Enlace de recuperación enviado! Revisa tu bandeja de entrada (o los logs del servidor).'
     ]);
 });
 
